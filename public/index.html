@@ -299,8 +299,7 @@ function updateSlots() {
       fl.firstChild.textContent = "사진 올리기";
     }
     fl.classList.toggle("off", locked);
-    const noVotes = !c.votes[i] || !Object.keys(c.votes[i]).length;
-    $("rr" + i).style.display = c.photos[i] && noVotes ? "" : "none";
+    $("rr" + i).style.display = c.photos[i] ? "" : "none";
     inp.disabled = locked;
   });
 }
@@ -437,25 +436,106 @@ async function readBox(worker, img, b) {
   return null;
 }
 
+
+// ── ① 모양 비교로 숫자 읽기 (학급투표 프로그램 2.2 글꼴의 0~9 기준 모양과 비교 — 작은 사진도 잘 읽음)
+const DIGIT_TPL = (() => {
+  const raw = {"0":{"ar":0.661,"f":"114FZflllke[I61114IctrbUUapscI412=auv\\B::B[us`>25LpxeC3234BcwnO7:^vrM511115Lqu`=@ixj@111112AgwjCJpv^:111111:[vpLSsuS61111116QusSXusL41111114Kru[\\vqH31111114Gpv`]vpE21111113Dnva]vpD21111112Cnwb]vpE21111113Dnwb\\vpG31111114FpwaXvrI41111114Ipv]UusO51111115NstWLsv\\:1111119YvrODmwf=111111=cxoF=dwnG411114Fnxg>7Ttv\\=1111;[wtW73@iwqR:449Qrwg@216PmwmUHIUlwnO41127QlusnnsvmS7111115EXgjjgYF6111"},"1":{"ar":0.306,"f":"00001111@hvR000000001116MqwS0000000058:IavvS00000000HY\\htyvS00000000PmmnqxvR00000000>IJKXsvR000000001224IovR000000001113HovR000000001113HovR000000000113HovS000000000013HovS000000000013HovS000000000013HovS000000000013HovS000000000013HovS000000000013HovS000000000013HovS000000000013HovR000000000013HovR000000000013HovS000000000013HpvS000000000013HpwS000000000113GnwR000000000111@cmJ0000"},"2":{"ar":0.661,"f":"117CR^gggge[L?4116KfsnaXWZfpp\\@34CfvlUA:9<G^ssX:8UssV:33334BgvjF>dxmD2111117WtsTCjxg=1111114Mqv[Elwb:1111114How^?]fR71111114Lqv[4:;72111112:[vrP11111111128Mpwe@111111114<SmvjI411111127E[psfK61111114<Ogsn[B41111127D]pshO;21111128Mhuo]D41111112:PmviR:211111117OmvgG6111111114ChvhJ4111111111:XuoO61111111111Cjvc<21111111111NssW844444444432VusWCAAAAAAAAA@=YuulggggggggggfVOeffffffffffffeR"},"3":{"ar":0.644,"f":"13<XioolmonfU?311;]rufQDFTivpX<14QqvdF7449JhwlJ4;dwpL511127RtuZ7Cmxd<111112Dlwd:Fpv[7111111Ahxj;@bfN4111111Ckxi:4@B82111113Jrwa71111111114?^vqL41111148:=I^usW8111111<T\\`mvwd@4111111@frssuvlU;2111114=?BI[mvrU711111111237JjwlD243111111117SstRAMI811111113Fnw[RqjA21111113Alw]UwqG41111113Cmw[OvsR61111114LqvWFpwc=211113:\\vsL:axqT=4114=Tqxg<2GkvoWF@@H[swjK316LgsphdekssfK41114>Pdmnoj_M<311"},"4":{"ar":0.703,"f":"0000011117FJ>10001011112;awyZ61111111114Styx[6110111112BjyyxZ6100101129^xyyxZ610111116OsxovxZ61011112ChxmToxZ61011117^wtPEnxZ6101114Lrwa:CnxZ610112=gyoE2CnxZ610116UvvZ51CnxZ61012Goyd>12CnxZ6111<axqH312Cnx[7114UtwX5112CnxZ711Cmxh=1112CnxZ611dxuR;::::Ipy^>:8nyxrppppprxyuppgU\\\\\\\\\\\\\\\\dvym][V333443344Dox[843100011112CoxZ611000111112CnxZ611000011112CnxZ611000011111@htT5110000000003@F:100"},"5":{"ar":0.658,"f":"17Rsvnhggggggg[819Zvv^LIIIIIIID41;axsL42222222212=dxmD11111111112@jxg>11111111113How^811111111114OsvU511111111114VvsM9::::7311117^xsY[jmnmaL;211;dyxusjaajssaD41>hyxpZC67BYswgD2@jxpP92112:Usv`:8S[N6111112;cwpJ145411111114Osv[111111111113Fnxb111111111113Clxc111111111113Dmxc7<7111111114Ipx_UdX711111116TuvW`woH3111112=expHUvvc=311129Ttv_9@dvuaI957CYqwgC33B^rvma^`hssbC4112:H\\joool^J:211"},"6":{"ar":0.672,"f":"1114>L[_^^^UF:41115EamleacjplV=213Cdtp_IAFWlwnN71:ZtsZ?4349Rswb?4FjvdB41112BgsgE8XtrO7111119Td^C=dxlA2111113=KF7Cjvb;47777743441Mot]FO^dddaS?411UrvmhlmkjmqoaH51YtxvshSFCNapvgH4]vyvcF8446>Vsva=^vynI511112AhvnO^vu_;1111119UstZ^vpO61111115Jpw`]vnJ41111114HowaXtnK41111115Iov`SqqR71111117Oqv[Imva;111111<]tqS>dwpL711115InxiF6RpveI:447EavsY91=]rvlUEERgusa@213@\\mqojjnpjYA411128IW^^^\\TD7210"},"7":{"ar":0.673,"f":"NabbbcbbccbcdedQIY[[[[[\\\\\\\\_ospU=ACCCCCCCCEXtwgH678998889:HfumN=1112222237UlmW?7110111114Fgs^A6311111112=[pnI72111111114Llt[<3111111111@_shE61111111114OmuV82111101112@btgC41110001114OosZ92111100111:`ulI21111000112Cmu_=11110011117QuoO61111001111>cveC31111111113IqvZ911111111114TupO511110001117`viF31111000113=kva?21111000115DqvY:11111000117NttQ511111000118StrL411111000114Ea[=111111000"},"8":{"ar":0.659,"f":"14>Ygonkkoqj\\@512D^trZI==FWovbF24Upva=41138Yvt[6:dvnF211111>gxm<=jwh;1111127[ytA?lxe81111116UyuC=jxh;1111117[yuA6avpI111111?mxn:2Qpxe?4114:[vt[418QrxgUIIRdvvY=114=gyvsppswyj>212?Usxm\\PP[kxsX@27[swhC8217@cvvc8DoxiC111111<ayvKOvwW51111114Kux^ZwuD21111111<kxi^wt?21111111:gxj^wt?11111111:gxj[wvD21111112=lxiNvxX41111113Ivx\\CmxkD111111?fytI4UqymI:229Fixt^61=Upvm^SR]mwv[@1114BRhruvtmXF511"},"9":{"ar":0.642,"f":"127BTequuum[F92115GcwtbRQ^ryhL813CfxrQ:117LmxiE47YwvU511114NsvY9Dlyg:1111127awlDLtwX41111113PurOPvuM21111112GpvURwsJ21111112CmxYRwtL31111112Cmx[OvuR51111113Lrx[Hswa92111118\\wx[?iynD521126Doyx[5Ssw`A7557Fexyx[1:]svdLCESjtrvwX11:Sjspmnpm[RrvU1114?PXYXP@6MuuR132111111114UvrJ6CH@51111117_wmC>dq`8111111=lwd:@lym@211114LtuT57[wuT:3125Ciyj@12ElxmP>:=JgypM3115NlvtdaerwmM411114@YkpppiU@3111"}};
+  const out = {};
+  for (const [d, t] of Object.entries(raw)) out[d] = { ar: t.ar, f: Array.from(t.f, (ch) => (ch.charCodeAt(0) - 48) / 74) };
+  return out;
+})();
+function digitFeats(img, b) {
+  if (!b) return null;
+  const bw = b.x1 - b.x0, bh = b.y1 - b.y0, ix = bw * 0.07, iy = bh * 0.12;
+  const sw = bw - 2 * ix, sh = bh - 2 * iy, H1 = 60, k = H1 / sh, W1 = Math.max(8, Math.round(sw * k));
+  const c = document.createElement("canvas"); c.width = W1; c.height = H1;
+  const x = c.getContext("2d"); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
+  x.fillStyle = "#fff"; x.fillRect(0, 0, W1, H1); x.drawImage(img, b.x0 + ix, b.y0 + iy, sw, sh, 0, 0, W1, H1);
+  const a = x.getImageData(0, 0, W1, H1).data, g = new Float32Array(W1 * H1);
+  let mn = 255, mx = 0;
+  for (let i = 0; i < g.length; i++) { const v = (a[i * 4] + a[i * 4 + 1] + a[i * 4 + 2]) / 3; g[i] = v; if (v < mn) mn = v; if (v > mx) mx = v; }
+  if (mx - mn < 60) return [];
+  const th = mn + (mx - mn) * 0.5, ink = (xx, yy) => g[yy * W1 + xx] < th;
+  const ex = Math.round(W1 * 0.03), ey = Math.round(H1 * 0.05);
+  const col = new Array(W1).fill(0);
+  for (let xx = ex; xx < W1 - ex; xx++) {
+    let n = 0; for (let yy = ey; yy < H1 - ey; yy++) if (ink(xx, yy)) n++;
+    col[xx] = (n > (H1 - 2 * ey) * 0.9 && (xx < W1 * 0.12 || xx > W1 * 0.88)) ? 0 : n; // 양 끝 테두리 선만 빼기
+  }
+  let segs = [], s0 = -1;
+  for (let xx = ex; xx <= W1 - ex; xx++) { const on = xx < W1 - ex && col[xx] > 0; if (on && s0 < 0) s0 = xx; if (!on && s0 >= 0) { segs.push([s0, xx - 1]); s0 = -1; } }
+  const rowsOf = (sg) => { let y0 = H1, y1 = -1; for (let yy = ey; yy < H1 - ey; yy++) for (let xx = sg[0]; xx <= sg[1]; xx++) if (ink(xx, yy)) { if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; break; } return [y0, y1]; };
+  segs = segs.map((sg) => ({ s: sg, r: rowsOf(sg) })).filter((o) => o.r[1] - o.r[0] + 1 >= H1 * 0.3);
+  if (!segs.length) return [];
+  const dh = Math.max(...segs.map((o) => o.r[1] - o.r[0] + 1));
+  const out = [];
+  const pushSeg = (x0, x1, r, depth) => {
+    const sw2 = x1 - x0 + 1, sh2 = r[1] - r[0] + 1;
+    if (sw2 > dh * 0.95 && depth < 3) { // 붙어 버린 두 자리 숫자 나누기
+      let best = -1, bv = 1e9;
+      for (let xx = x0 + Math.round(sw2 * 0.3); xx <= x1 - Math.round(sw2 * 0.3); xx++) if (col[xx] < bv) { bv = col[xx]; best = xx; }
+      pushSeg(x0, best - 1, rowsOf([x0, best - 1]), depth + 1); pushSeg(best + 1, x1, rowsOf([best + 1, x1]), depth + 1); return;
+    }
+    const GW = 16, GH = 24, sc = Math.min(GH / sh2, GW / sw2), ow = (GW - sw2 * sc) / 2, oh = (GH - sh2 * sc) / 2, f = new Array(GW * GH).fill(0);
+    for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+      let sum = 0;
+      for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) {
+        const px = x0 + ((gx + (sx + 0.5) / 3) - ow) / sc, py = r[0] + ((gy + (sy + 0.5) / 3) - oh) / sc;
+        if (px < x0 || px > x1 + 1 || py < r[0] || py > r[1] + 1) continue;
+        const v = g[Math.min(H1 - 1, Math.floor(py)) * W1 + Math.min(W1 - 1, Math.floor(px))];
+        sum += Math.max(0, Math.min(1, (mx - v) / (mx - mn)));
+      }
+      f[gy * GW + gx] = sum / 9;
+    }
+    out.push({ f, ar: sw2 / sh2 });
+  };
+  segs.forEach((o) => pushSeg(o.s[0], o.s[1], o.r, 0));
+  return out;
+}
+function readByShape(img, b) {
+  const fs = digitFeats(img, b);
+  if (!fs || !fs.length) return null;
+  return parseInt(fs.map((ft) => {
+    let best = null, bd = 1e9;
+    for (const [d, t] of Object.entries(DIGIT_TPL)) { let dd = 8 * (ft.ar - t.ar) ** 2; for (let i = 0; i < t.f.length; i++) { const e = ft.f[i] - t.f[i]; dd += e * e; } if (dd < bd) { bd = dd; best = d; } }
+    return best;
+  }).join(""), 10);
+}
+
 function setNote(slot, cls, kind, html) {
   if (cls !== curCls) return;
   const el = $("on" + slot); if (!el) return;
   el.className = "ocrnote " + kind; el.innerHTML = html;
-  const rr = $("rr" + slot); if (rr) rr.style.display = kind === "warn" ? "" : "none";
 }
 
 async function autoRead(cls, slot, img) {
   const cands = CFG.positions[slot].candidates;
   setNote(slot, cls, "info", "사진 속 숫자를 읽는 중...");
-  busy(true, `${cls}반 ${positionName(slot)} 사진 속 득표수를 읽는 중...` + (ocrReady ? "" : " (처음 한 번은 조금 걸립니다)"));
+  busy(true, `${cls}반 ${positionName(slot)} 사진 속 득표수를 읽는 중...`);
   try {
     const boxes = findBoxes(img);
     if (!boxes || !boxes.votes.length) throw new Error("득표수 칸을 찾지 못했습니다. 결과 화면 전체가 나오게 캡처했는지 확인해 주세요.");
-    const worker = await getOcr(); ocrReady = true;
-    const nums = [];
-    for (const b of boxes.votes) nums.push(await readBox(worker, img, b));
-    const abst = await readBox(worker, img, boxes.abstain);
-    const total = await readBox(worker, img, boxes.total);
+    const sumOf = (ns, ab) => ns.reduce((a, b) => a + (b || 0), 0) + (ab || 0);
+    // ① 모양 비교로 읽기
+    let nums = boxes.votes.map((b) => (b ? readByShape(img, b) : null));
+    let abst = readByShape(img, boxes.abstain);
+    const sTotal = readByShape(img, boxes.total);
+    let total = sTotal;
+    let checked = total !== null && !nums.includes(null) && sumOf(nums, abst) === total;
+    // ② 합계가 안 맞으면 글자 인식(Tesseract)으로 한 번 더 읽어서 맞는 쪽 고르기
+    if (!checked) {
+      try {
+        setNote(slot, cls, "info", "한 번 더 확인하는 중...");
+        const worker = await getOcr(); ocrReady = true;
+        const tNums = []; for (const b of boxes.votes) tNums.push(await readBox(worker, img, b));
+        const tAbst = await readBox(worker, img, boxes.abstain);
+        const tTotal = await readBox(worker, img, boxes.total);
+        const totals = [sTotal, tTotal].filter((x) => x !== null);
+        if (!nums.includes(null) && totals.includes(sumOf(nums, abst))) { total = sumOf(nums, abst); checked = true; }
+        else if (!tNums.includes(null) && totals.includes(sumOf(tNums, tAbst))) { nums = tNums; abst = tAbst; total = sumOf(tNums, tAbst); checked = true; }
+        else { total = sTotal !== null ? sTotal : tTotal; nums = nums.map((v, k) => (v === null ? tNums[k] : v)); if (abst === null) abst = tAbst; }
+      } catch (e) { /* 글자 인식을 못 불러와도 모양 비교 결과로 진행 */ }
+    }
     const hasAbstainCand = /^기권/.test(cands[cands.length - 1] || "");
     const people = hasAbstainCand ? cands.slice(0, -1) : cands;
     const v = {};
@@ -467,13 +547,14 @@ async function autoRead(cls, slot, img) {
     await api("votes", { cls, votes: c.votes });
     renderTables(); renderChips();
     const sum = Object.values(v).reduce((a, b) => a + b, 0);
+    const small = img.naturalWidth < 700 ? `<br>※ 사진이 작습니다(가로 ${img.naturalWidth}px). 다음에는 결과 화면을 원래 크기로 캡처해 주세요.` : "";
     const warns = [];
     if (nums.length !== people.length) warns.push(`사진의 후보 수(${nums.length}명)와 설정된 후보 수(${people.length}명)가 다릅니다. 관리자 설정의 후보 순서를 확인해 주세요.`);
     if (nums.some((x) => x === null)) warns.push("읽지 못한 칸이 있습니다.");
-    if (total !== null && total !== sum) warns.push(`읽은 표의 합계 ${sum}표가 투표 인원수 ${total}명과 다릅니다.`);
-    if (total === null) warns.push(`투표 인원수를 읽지 못해 합계(${sum}표)를 맞춰 보지 못했습니다.`);
-    if (warns.length) setNote(slot, cls, "warn", "⚠ " + warns.map(esc).join("<br>") + "<br>결과표에서 사진과 비교해 고쳐 주세요.");
-    else setNote(slot, cls, "ok", `✓ 자동 입력 완료: 합계 ${sum}표${total !== null ? " (투표 인원수 " + total + "명과 일치)" : ""}`);
+    if (!checked && total !== null && total !== sum) warns.push(`읽은 표의 합계 ${sum}표가 투표 인원수 ${total}명과 다릅니다.`);
+    if (!checked && total === null) warns.push(`투표 인원수를 읽지 못해 합계(${sum}표)를 맞춰 보지 못했습니다.`);
+    if (warns.length) setNote(slot, cls, "warn", "⚠ " + warns.map(esc).join("<br>") + "<br>결과표에서 사진과 비교해 고쳐 주세요." + small);
+    else setNote(slot, cls, "ok", `✓ 자동 입력 완료: 합계 ${sum}표 (투표 인원수 ${total}명과 일치)` + small);
   } catch (err) {
     setNote(slot, cls, "warn", "⚠ 자동 읽기 실패: " + esc(err.message) + "<br>결과표에 직접 적어 주세요.");
   } finally { busy(false); }
@@ -727,8 +808,6 @@ $("copyUrl").onclick = async () => {
   catch (e) { inp.focus(); inp.select(); try { document.execCommand("copy"); toast("주소를 복사했습니다."); } catch (e2) { toast("주소를 길게 눌러 복사해 주세요."); } }
 };
 
-// 페이지를 열면 글자 인식 프로그램을 미리 준비 (사진 올릴 때 바로 읽도록)
-setTimeout(() => { getOcr().then(() => { ocrReady = true; }).catch(() => {}); }, 1200);
 load().catch((err) => { document.querySelector("main").insertAdjacentHTML("afterbegin", `<section style="border-color:#f1c4bf;color:#c0392b">자료를 불러오지 못했습니다: ${esc(err.message)}<br><span class="muted">Netlify에 GitHub로 배포했는지 확인해 주세요 (README 참고).</span></section>`); });
 </script>
 </body>
