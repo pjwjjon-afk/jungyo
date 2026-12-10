@@ -273,7 +273,7 @@ function renderUpload() {
       <h3><span class="o">${i + 1}번째</span>${esc(positionName(i))}</h3>
       <div class="preview" id="pv${i}"></div>
       <label class="file" id="fl${i}">사진 올리기<input type="file" accept="image/*" data-slot="${i}"></label>
-      <button class="reread" id="rr${i}" data-slot="${i}">사진 속 숫자 다시 읽기</button>
+      <button class="reread" id="rr${i}" data-slot="${i}" style="display:none">사진 속 숫자 다시 읽기</button>
       <div class="ocrnote" id="on${i}"></div>
     </div>`;
   }).join("");
@@ -299,7 +299,8 @@ function updateSlots() {
       fl.firstChild.textContent = "사진 올리기";
     }
     fl.classList.toggle("off", locked);
-    $("rr" + i).style.display = c.photos[i] ? "" : "none";
+    const noVotes = !c.votes[i] || !Object.keys(c.votes[i]).length;
+    $("rr" + i).style.display = c.photos[i] && noVotes ? "" : "none";
     inp.disabled = locked;
   });
 }
@@ -344,16 +345,25 @@ async function onFile(e) {
 // 학급투표 프로그램 결과 화면: 이름 칸(넓은 흰 칸) 오른쪽의 작은 흰 칸 = 득표수,
 // 맨 아래 작은 칸 = 기권표, 맨 위 작은 칸 = 투표 인원수
 const autoCells = new Set();
-let ocrWorkerP = null;
+let ocrWorkerP = null, ocrReady = false;
 function loadScript(src) {
   return new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = () => rej(new Error("글자 인식 기능을 불러오지 못했습니다 (인터넷 연결 확인).")); document.head.appendChild(el); });
 }
+// 글자 인식 프로그램은 이 사이트 안(ocr 폴더)에 들어 있음. 안 되면 인터넷(jsdelivr)에서 불러옴
 function getOcr() {
   if (!ocrWorkerP) ocrWorkerP = (async () => {
-    if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
-    const w = await Tesseract.createWorker("eng", 1);
-    await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "7" });
-    return w;
+    const base = location.origin + "/ocr";
+    try {
+      if (!window.Tesseract) await loadScript(base + "/tesseract.min.js");
+      const w = await Tesseract.createWorker("eng", 1, { workerPath: base + "/worker.min.js", corePath: base + "/core", langPath: base + "/lang", workerBlobURL: false });
+      await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "7" });
+      return w;
+    } catch (e) {
+      if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+      const w = await Tesseract.createWorker("eng", 1);
+      await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "7" });
+      return w;
+    }
   })().catch((e) => { ocrWorkerP = null; throw e; });
   return ocrWorkerP;
 }
@@ -431,15 +441,17 @@ function setNote(slot, cls, kind, html) {
   if (cls !== curCls) return;
   const el = $("on" + slot); if (!el) return;
   el.className = "ocrnote " + kind; el.innerHTML = html;
+  const rr = $("rr" + slot); if (rr) rr.style.display = kind === "warn" ? "" : "none";
 }
 
 async function autoRead(cls, slot, img) {
   const cands = CFG.positions[slot].candidates;
-  setNote(slot, cls, "info", "사진 속 숫자를 읽는 중... (처음 한 번은 10초쯤 걸립니다)");
+  setNote(slot, cls, "info", "사진 속 숫자를 읽는 중...");
+  busy(true, `${cls}반 ${positionName(slot)} 사진 속 득표수를 읽는 중...` + (ocrReady ? "" : " (처음 한 번은 조금 걸립니다)"));
   try {
     const boxes = findBoxes(img);
     if (!boxes || !boxes.votes.length) throw new Error("득표수 칸을 찾지 못했습니다. 결과 화면 전체가 나오게 캡처했는지 확인해 주세요.");
-    const worker = await getOcr();
+    const worker = await getOcr(); ocrReady = true;
     const nums = [];
     for (const b of boxes.votes) nums.push(await readBox(worker, img, b));
     const abst = await readBox(worker, img, boxes.abstain);
@@ -464,7 +476,7 @@ async function autoRead(cls, slot, img) {
     else setNote(slot, cls, "ok", `✓ 자동 입력 완료: 합계 ${sum}표${total !== null ? " (투표 인원수 " + total + "명과 일치)" : ""}`);
   } catch (err) {
     setNote(slot, cls, "warn", "⚠ 자동 읽기 실패: " + esc(err.message) + "<br>결과표에 직접 적어 주세요.");
-  }
+  } finally { busy(false); }
 }
 async function rereadSlot(slot) {
   const cls = curCls;
@@ -715,6 +727,8 @@ $("copyUrl").onclick = async () => {
   catch (e) { inp.focus(); inp.select(); try { document.execCommand("copy"); toast("주소를 복사했습니다."); } catch (e2) { toast("주소를 길게 눌러 복사해 주세요."); } }
 };
 
+// 페이지를 열면 글자 인식 프로그램을 미리 준비 (사진 올릴 때 바로 읽도록)
+setTimeout(() => { getOcr().then(() => { ocrReady = true; }).catch(() => {}); }, 1200);
 load().catch((err) => { document.querySelector("main").insertAdjacentHTML("afterbegin", `<section style="border-color:#f1c4bf;color:#c0392b">자료를 불러오지 못했습니다: ${esc(err.message)}<br><span class="muted">Netlify에 GitHub로 배포했는지 확인해 주세요 (README 참고).</span></section>`); });
 </script>
 </body>
