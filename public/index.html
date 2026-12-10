@@ -99,6 +99,15 @@
   .toast.show{opacity:1}
   .busy{position:fixed;inset:0;background:rgba(255,255,255,.7);display:none;align-items:center;justify-content:center;z-index:80;font-weight:bold;font-size:17px}
   .busy.show{display:flex}
+  .ocrnote{font-size:13px;line-height:1.4;border-radius:8px;padding:6px 8px;display:none}
+  .ocrnote.ok{display:block;background:var(--ok-soft);color:var(--ok)}
+  .ocrnote.warn{display:block;background:var(--warn-soft);color:var(--warn)}
+  .ocrnote.info{display:block;background:var(--main-soft);color:var(--main)}
+  .reread{font-size:13px;padding:6px 10px}
+  table.vt input.auto{background:#fff6cc}
+  .linkbar{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .linkbar b{font-size:14px}
+  .linkbar input{flex:1;min-width:200px;font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#f8f9fb;color:var(--ink)}
   footer{text-align:center;color:var(--sub);font-size:12px;padding:10px 0 30px}
 
   @media (max-width:700px){
@@ -120,6 +129,11 @@
 </header>
 
 <main>
+  <div class="linkbar">
+    <b>선생님들께 보낼 주소</b>
+    <input id="siteUrl" readonly value="https://jungyoelection.netlify.app/" onclick="this.select()">
+    <button class="primary" id="copyUrl">주소 복사</button>
+  </div>
   <section>
     <h2>제출 현황</h2>
     <div class="chips" id="chips"></div>
@@ -130,10 +144,10 @@
     <h2><span class="num">1</span>반 선택하고 결과 사진 올리기</h2>
     <div class="classpick">
       <select id="classSel"></select>
-      <span class="muted">① 6학년 회장 → ② 6학년 부회장 → ③ 5학년 부회장 순서로 올려 주세요. 사진은 고르는 즉시 저장됩니다.</span>
+      <span class="muted">① 6학년 회장 → ② 6학년 부회장 → ③ 5학년 부회장 순서로 올려 주세요. 사진은 고르는 즉시 저장되고, 사진 속 득표수를 읽어 아래 결과표에 자동으로 넣습니다.</span>
     </div>
     <div class="slots" id="slots"></div>
-    <p class="muted" style="margin:12px 0 0">사진을 다 올린 뒤, 맨 아래 <b>3. 선거 결과표</b>의 우리 반 줄에 득표수를 적어 주세요.</p>
+    <p class="muted" style="margin:12px 0 0">자동으로 들어간 숫자는 결과표에 <span style="background:#fff6cc;padding:0 4px">노란색</span>으로 표시됩니다. 사진과 맞는지 확인하고, 틀린 칸은 맨 아래 <b>3. 선거 결과표</b>에서 직접 고쳐 주세요.</p>
   </section>
 
   <section>
@@ -259,9 +273,12 @@ function renderUpload() {
       <h3><span class="o">${i + 1}번째</span>${esc(positionName(i))}</h3>
       <div class="preview" id="pv${i}"></div>
       <label class="file" id="fl${i}">사진 올리기<input type="file" accept="image/*" data-slot="${i}"></label>
+      <button class="reread" id="rr${i}" data-slot="${i}">사진 속 숫자 다시 읽기</button>
+      <div class="ocrnote" id="on${i}"></div>
     </div>`;
   }).join("");
   document.querySelectorAll('.slot input[type="file"]').forEach((inp) => inp.onchange = onFile);
+  document.querySelectorAll(".reread").forEach((b) => b.onclick = () => rereadSlot(+b.dataset.slot));
   updateSlots();
 }
 
@@ -282,6 +299,7 @@ function updateSlots() {
       fl.firstChild.textContent = "사진 올리기";
     }
     fl.classList.toggle("off", locked);
+    $("rr" + i).style.display = c.photos[i] ? "" : "none";
     inp.disabled = locked;
   });
 }
@@ -310,12 +328,148 @@ async function onFile(e) {
   busy(true, `${curCls}반 ${positionName(slot)} 사진 올리는 중...`);
   try {
     const data = await compress(file);
-    const d = await api("upload", { cls: curCls, slot, data });
-    CLASSES[curCls - 1] = d.class;
+    const cls = curCls;
+    const d = await api("upload", { cls, slot, data });
+    CLASSES[cls - 1] = d.class;
     updateSlots(); renderChips(); renderGallery(); renderTables();
-    toast(`${curCls}반 ${positionName(slot)} 사진이 저장되었습니다.`);
+    toast(`${cls}반 ${positionName(slot)} 사진이 저장되었습니다.`);
+    busy(false);
+    await autoRead(cls, slot, await loadImage(data));
   } catch (err) { alert(err.message); }
   finally { busy(false); }
+}
+
+
+// ───────── 사진 속 득표수 자동 읽기 ─────────
+// 학급투표 프로그램 결과 화면: 이름 칸(넓은 흰 칸) 오른쪽의 작은 흰 칸 = 득표수,
+// 맨 아래 작은 칸 = 기권표, 맨 위 작은 칸 = 투표 인원수
+const autoCells = new Set();
+let ocrWorkerP = null;
+function loadScript(src) {
+  return new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = () => rej(new Error("글자 인식 기능을 불러오지 못했습니다 (인터넷 연결 확인).")); document.head.appendChild(el); });
+}
+function getOcr() {
+  if (!ocrWorkerP) ocrWorkerP = (async () => {
+    if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+    const w = await Tesseract.createWorker("eng", 1);
+    await w.setParameters({ tessedit_char_whitelist: "0123456789", tessedit_pageseg_mode: "7" });
+    return w;
+  })().catch((e) => { ocrWorkerP = null; throw e; });
+  return ocrWorkerP;
+}
+
+function findBoxes(img) {
+  const W = 900, sc = W / img.naturalWidth, H = Math.round(img.naturalHeight * sc);
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const ctx = cv.getContext("2d"); ctx.drawImage(img, 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H).data;
+  const white = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) white[i] = px[i * 4] > 205 && px[i * 4 + 1] > 205 && px[i * 4 + 2] > 205 ? 1 : 0;
+  const seen = new Uint8Array(W * H), boxes = [], stack = [];
+  for (let start = 0; start < W * H; start++) {
+    if (!white[start] || seen[start]) continue;
+    let minx = W, maxx = 0, miny = H, maxy = 0, n = 0;
+    stack.push(start); seen[start] = 1;
+    while (stack.length) {
+      const p = stack.pop(), x = p % W, y = (p / W) | 0; n++;
+      if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+      if (x > 0 && white[p - 1] && !seen[p - 1]) { seen[p - 1] = 1; stack.push(p - 1); }
+      if (x < W - 1 && white[p + 1] && !seen[p + 1]) { seen[p + 1] = 1; stack.push(p + 1); }
+      if (y > 0 && white[p - W] && !seen[p - W]) { seen[p - W] = 1; stack.push(p - W); }
+      if (y < H - 1 && white[p + W] && !seen[p + W]) { seen[p + W] = 1; stack.push(p + W); }
+    }
+    const bw = maxx - minx + 1, bh = maxy - miny + 1;
+    if (bh < H * 0.018 || bh > H * 0.13 || bw < W * 0.035 || n / (bw * bh) < 0.72) continue;
+    boxes.push({ x0: minx / sc, x1: (maxx + 1) / sc, y0: miny / sc, y1: (maxy + 1) / sc, w: bw / W, cy: (miny + maxy) / 2 / sc });
+  }
+  const names = boxes.filter((b) => b.w > 0.18 && b.w < 0.6).sort((a, b) => a.cy - b.cy);
+  const small = boxes.filter((b) => b.w <= 0.17);
+  if (!names.length) return null;
+  const votes = names.map((nm) => small.filter((b) => b.x0 > nm.x1 - 5 && b.cy > nm.y0 && b.cy < nm.y1).sort((a, b) => a.x0 - b.x0)[0] || null);
+  const last = names[names.length - 1], first = names[0];
+  const abstain = small.filter((b) => b.y0 > last.y1 - 2 && b.x0 > first.x0).sort((a, b) => a.y0 - b.y0)[0] || null;
+  const total = small.filter((b) => b.y1 < first.y0 + 2).sort((a, b) => b.y1 - a.y1)[0] || null;
+  return { votes, abstain, total };
+}
+
+async function readBox(worker, img, b) {
+  if (!b) return null;
+  // 칸 안쪽만 잘라 흑백으로 바꾸고, 숫자만 꼭 맞게 다시 잘라 크게 만든 뒤 읽기
+  const bw = b.x1 - b.x0, bh = b.y1 - b.y0, ix = bw * 0.06, iy = bh * 0.1;
+  const sx = b.x0 + ix, sy = b.y0 + iy, sw = Math.max(4, Math.round(bw - ix * 2)), sh = Math.max(4, Math.round(bh - iy * 2));
+  const c1 = document.createElement("canvas"); c1.width = sw; c1.height = sh;
+  const x1 = c1.getContext("2d"); x1.fillStyle = "#fff"; x1.fillRect(0, 0, sw, sh);
+  x1.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  const d1 = x1.getImageData(0, 0, sw, sh).data;
+  let mnx = sw, mxx = -1, mny = sh, mxy = -1;
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+    const i = (y * sw + x) * 4;
+    if ((d1[i] + d1[i + 1] + d1[i + 2]) / 3 < 140) { if (x < mnx) mnx = x; if (x > mxx) mxx = x; if (y < mny) mny = y; if (y > mxy) mxy = y; }
+  }
+  if (mxx < 0) return null; // 빈 칸
+  const gw = mxx - mnx + 1, gh = mxy - mny + 1;
+  const tries = [{ h: 48, psm: "7" }, { h: 64, psm: "8" }, { h: 40, psm: "10" }, { h: 80, psm: "13" }];
+  for (const t of tries) {
+    const k = t.h / gh, pad = 40;
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(gw * k) + pad * 2; cv.height = Math.round(gh * k) + pad * 2;
+    const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(c1, mnx, mny, gw, gh, pad, pad, gw * k, gh * k);
+    const d = ctx.getImageData(0, 0, cv.width, cv.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { const v = (a[i] + a[i + 1] + a[i + 2]) / 3 < 150 ? 0 : 255; a[i] = a[i + 1] = a[i + 2] = v; }
+    ctx.putImageData(d, 0, 0);
+    await worker.setParameters({ tessedit_pageseg_mode: t.psm });
+    const { data } = await worker.recognize(cv);
+    const txt = (data.text || "").replace(/\D/g, "");
+    if (txt !== "") return parseInt(txt, 10);
+  }
+  return null;
+}
+
+function setNote(slot, cls, kind, html) {
+  if (cls !== curCls) return;
+  const el = $("on" + slot); if (!el) return;
+  el.className = "ocrnote " + kind; el.innerHTML = html;
+}
+
+async function autoRead(cls, slot, img) {
+  const cands = CFG.positions[slot].candidates;
+  setNote(slot, cls, "info", "사진 속 숫자를 읽는 중... (처음 한 번은 10초쯤 걸립니다)");
+  try {
+    const boxes = findBoxes(img);
+    if (!boxes || !boxes.votes.length) throw new Error("득표수 칸을 찾지 못했습니다. 결과 화면 전체가 나오게 캡처했는지 확인해 주세요.");
+    const worker = await getOcr();
+    const nums = [];
+    for (const b of boxes.votes) nums.push(await readBox(worker, img, b));
+    const abst = await readBox(worker, img, boxes.abstain);
+    const total = await readBox(worker, img, boxes.total);
+    const hasAbstainCand = /^기권/.test(cands[cands.length - 1] || "");
+    const people = hasAbstainCand ? cands.slice(0, -1) : cands;
+    const v = {};
+    people.forEach((n, k) => { if (nums[k] !== null && nums[k] !== undefined) v[n] = nums[k]; });
+    if (hasAbstainCand && abst !== null) v[cands[cands.length - 1]] = abst;
+    const c = CLASSES[cls - 1];
+    c.votes[slot] = v;
+    Object.keys(v).forEach((n) => autoCells.add(`${cls}|${slot}|${n}`));
+    await api("votes", { cls, votes: c.votes });
+    renderTables(); renderChips();
+    const sum = Object.values(v).reduce((a, b) => a + b, 0);
+    const warns = [];
+    if (nums.length !== people.length) warns.push(`사진의 후보 수(${nums.length}명)와 설정된 후보 수(${people.length}명)가 다릅니다. 관리자 설정의 후보 순서를 확인해 주세요.`);
+    if (nums.some((x) => x === null)) warns.push("읽지 못한 칸이 있습니다.");
+    if (total !== null && total !== sum) warns.push(`읽은 표의 합계 ${sum}표가 투표 인원수 ${total}명과 다릅니다.`);
+    if (total === null) warns.push(`투표 인원수를 읽지 못해 합계(${sum}표)를 맞춰 보지 못했습니다.`);
+    if (warns.length) setNote(slot, cls, "warn", "⚠ " + warns.map(esc).join("<br>") + "<br>결과표에서 사진과 비교해 고쳐 주세요.");
+    else setNote(slot, cls, "ok", `✓ 자동 입력 완료: 합계 ${sum}표${total !== null ? " (투표 인원수 " + total + "명과 일치)" : ""}`);
+  } catch (err) {
+    setNote(slot, cls, "warn", "⚠ 자동 읽기 실패: " + esc(err.message) + "<br>결과표에 직접 적어 주세요.");
+  }
+}
+async function rereadSlot(slot) {
+  const cls = curCls;
+  try { await autoRead(cls, slot, await loadImage(imgUrl(cls, slot))); }
+  catch (err) { setNote(slot, cls, "warn", "⚠ 사진을 불러오지 못했습니다."); }
 }
 
 // 결과표 칸에 적으면 그 반 득표수를 저장 (반마다 차례로 저장)
@@ -327,6 +481,7 @@ function saveCell(inp) {
   const c = CLASSES[cls - 1];
   c.votes[pos] = c.votes[pos] || {};
   if (val === "") delete c.votes[pos][name]; else c.votes[pos][name] = Number(val);
+  autoCells.delete(`${cls}|${pos}|${name}`); inp.classList.remove("auto");
   updateTotals(pos); renderChips();
   inp.classList.add("saving");
   saveQueue[cls] = (saveQueue[cls] || Promise.resolve()).then(async () => {
@@ -368,7 +523,7 @@ function renderTables() {
       <p class="tbl-title">${i + 1}. ${esc(t.p.name)} <span class="muted" style="font-weight:normal" id="done${i}">(입력 ${t.done} / ${CFG.classCount}반)</span></p>
       <div class="tbwrap"><table class="vt">
         <thead><tr><th class="cl">반</th>${t.p.candidates.map((n, k) => `<th>${/^기권/.test(n) ? esc(n) : (k + 1) + ".<br>" + esc(n)}</th>`).join("")}<th>계</th></tr></thead>
-        <tbody>${t.rows.map((r) => `<tr class="${r.cls === curCls ? "me" : ""}"><td class="cl">${r.cls}반</td>${r.cells.map((x, k) => `<td><input type="text" inputmode="numeric" data-cls="${r.cls}" data-pos="${i}" data-name="${esc(t.p.candidates[k])}" value="${x === null ? "" : x}"></td>`).join("")}<td class="sum" id="sum${i}-${r.cls}">${r.sum === null ? "-" : r.sum}</td></tr>`).join("")}</tbody>
+        <tbody>${t.rows.map((r) => `<tr class="${r.cls === curCls ? "me" : ""}"><td class="cl">${r.cls}반</td>${r.cells.map((x, k) => `<td><input type="text" inputmode="numeric" class="${autoCells.has(`${r.cls}|${i}|${t.p.candidates[k]}`) ? "auto" : ""}" data-cls="${r.cls}" data-pos="${i}" data-name="${esc(t.p.candidates[k])}" value="${x === null ? "" : x}"></td>`).join("")}<td class="sum" id="sum${i}-${r.cls}">${r.sum === null ? "-" : r.sum}</td></tr>`).join("")}</tbody>
         <tfoot><tr><td class="cl">합계</td>${t.totals.map((x, k) => `<td id="tot${i}-${k}">${x}</td>`).join("")}<td id="grand${i}">${t.grand}</td></tr></tfoot>
       </table></div>
     </div>`;
@@ -554,6 +709,11 @@ $("clearOne").onclick = () => clearData(false);
 $("clearAll").onclick = () => clearData(true);
 $("classSel").onchange = (e) => selectClass(+e.target.value);
 $("pdfBtn").onclick = makePdf;
+$("copyUrl").onclick = async () => {
+  const inp = $("siteUrl");
+  try { await navigator.clipboard.writeText(inp.value); toast("주소를 복사했습니다. 메신저에 붙여 넣으세요."); }
+  catch (e) { inp.focus(); inp.select(); try { document.execCommand("copy"); toast("주소를 복사했습니다."); } catch (e2) { toast("주소를 길게 눌러 복사해 주세요."); } }
+};
 
 load().catch((err) => { document.querySelector("main").insertAdjacentHTML("afterbegin", `<section style="border-color:#f1c4bf;color:#c0392b">자료를 불러오지 못했습니다: ${esc(err.message)}<br><span class="muted">Netlify에 GitHub로 배포했는지 확인해 주세요 (README 참고).</span></section>`); });
 </script>
