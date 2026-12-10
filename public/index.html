@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>전교임원선거 결과 수합</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --ink:#1d2330; --sub:#667085; --line:#e3e6ec;
+    --main:#1f4fbf; --main-soft:#e8eefc; --ok:#16794c; --ok-soft:#e3f4ea; --warn:#b54708; --warn-soft:#fdf0e3; --red:#c0392b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;line-height:1.5}
+  header{background:var(--main);color:#fff;padding:18px 16px}
+  header .in{max-width:1000px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px}
+  header p{margin:2px 0 0;opacity:.85;font-size:14px}
+  main{max-width:1000px;margin:0 auto;padding:16px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  h2{margin:0 0 12px;font-size:18px;display:flex;align-items:center;gap:8px}
+  h2 .num{background:var(--main);color:#fff;border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
+  .muted{color:var(--sub);font-size:14px}
+  button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:#fff;padding:8px 14px}
+  button.primary{background:var(--main);border-color:var(--main);color:#fff;font-weight:bold}
+  button.danger{color:var(--red);border-color:#f1c4bf}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  header button{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.4)}
+
+  .chips{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .chip{border:1px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center;cursor:pointer;background:#fff}
+  .chip b{display:block;font-size:16px}
+  .chip span{font-size:12px;color:var(--sub)}
+  .chip.done{background:var(--ok-soft);border-color:#a6d9bb}
+  .chip.done span{color:var(--ok)}
+  .chip.part{background:var(--warn-soft);border-color:#f3c99c}
+  .chip.part span{color:var(--warn)}
+  .chip.sel{outline:3px solid var(--main)}
+
+  .classpick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  select{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);font-size:17px;font-weight:bold}
+  .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .slot{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  .slot.locked{background:#fafafa}
+  .slot h3{margin:0;font-size:16px;display:flex;align-items:center;gap:6px}
+  .slot h3 .o{background:var(--main-soft);color:var(--main);border-radius:6px;padding:1px 7px;font-size:13px}
+  .preview{aspect-ratio:4/3;border:2px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fafbfc;color:var(--sub);font-size:13px;text-align:center;padding:6px}
+  .preview img{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+  .preview.has{border-style:solid;border-color:#a6d9bb;padding:0}
+  label.file{display:block;text-align:center;background:var(--main);color:#fff;border-radius:8px;padding:8px;cursor:pointer;font-weight:bold;font-size:14px}
+  label.file.off{background:#c7ccd6;cursor:not-allowed}
+  label.file input{display:none}
+  .savebar{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+
+  .gallery{display:flex;flex-direction:column;gap:10px}
+  .gclass{border:1px solid var(--line);border-radius:10px;padding:10px}
+  .gclass h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between}
+  .gimgs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .gimg{text-align:center;font-size:12px;color:var(--sub)}
+  .gimg .box{aspect-ratio:4/3;border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#fafbfc;margin-bottom:3px}
+  .gimg img{width:100%;height:100%;object-fit:contain;cursor:zoom-in}
+
+  .tables{display:flex;flex-direction:column;gap:18px}
+  .tbwrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:14px;min-width:420px}
+  th,td{border:1px solid var(--line);padding:6px 8px;text-align:center}
+  thead th{background:var(--main-soft)}
+  tfoot td{background:#f3f5f9;font-weight:bold}
+  td.win{background:#fff4d6;color:#8a5a00}
+  .tbl-title{font-weight:bold;margin:0 0 6px;font-size:16px}
+  table.vt{min-width:0;width:auto}
+  table.vt th{font-size:13px;line-height:1.3;min-width:52px;padding:5px 4px}
+  table.vt td{padding:2px}
+  table.vt td.cl,table.vt th.cl{min-width:54px;font-weight:bold;background:#f8f9fb}
+  table.vt td.sum,table.vt tfoot td{padding:4px 8px}
+  table.vt input{width:48px;font:inherit;font-size:16px;text-align:center;border:1px solid transparent;border-radius:4px;padding:4px 2px;background:transparent}
+  table.vt input:hover{border-color:var(--line)}
+  table.vt input:focus{outline:none;border-color:var(--main);background:#fff}
+  table.vt input.saving{background:#fff8e1}
+  table.vt input.saved{background:var(--ok-soft)}
+  table.vt tr.me td{background:var(--main-soft)}
+
+  .pdfbar{display:flex;justify-content:center;margin-top:6px}
+  .pdfbar button{font-size:17px;padding:12px 28px}
+
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+  .modal.show{display:flex}
+  .modal .box{background:#fff;border-radius:12px;max-width:640px;width:100%;max-height:90vh;overflow:auto;padding:20px}
+  .modal h3{margin:0 0 10px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-weight:bold;font-size:14px;margin-bottom:4px}
+  .field input,.field textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px}
+  .field textarea{min-height:80px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .viewer{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:60;cursor:zoom-out}
+  .viewer.show{display:flex}
+  .viewer img{max-width:96vw;max-height:94vh}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:70}
+  .toast.show{opacity:1}
+  .busy{position:fixed;inset:0;background:rgba(255,255,255,.7);display:none;align-items:center;justify-content:center;z-index:80;font-weight:bold;font-size:17px}
+  .busy.show{display:flex}
+  footer{text-align:center;color:var(--sub);font-size:12px;padding:10px 0 30px}
+
+  @media (max-width:700px){
+    .chips{grid-template-columns:repeat(4,1fr)}
+    .slots,.grid3{grid-template-columns:1fr}
+    .gimgs{grid-template-columns:repeat(3,1fr)}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="in">
+    <div>
+      <h1 id="title">전교임원선거 결과 수합</h1>
+      <p id="school">신대초등학교</p>
+    </div>
+    <button id="adminBtn">관리자</button>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>제출 현황</h2>
+    <div class="chips" id="chips"></div>
+    <p class="muted" style="margin:10px 0 0">초록: 사진 3장과 결과표 입력 완료 · 주황: 일부만 제출 · 흰색: 미제출 (반 번호를 누르면 그 반으로 이동합니다)</p>
+  </section>
+
+  <section id="uploadSec">
+    <h2><span class="num">1</span>반 선택하고 결과 사진 올리기</h2>
+    <div class="classpick">
+      <select id="classSel"></select>
+      <span class="muted">① 6학년 회장 → ② 6학년 부회장 → ③ 5학년 부회장 순서로 올려 주세요. 사진은 고르는 즉시 저장됩니다.</span>
+    </div>
+    <div class="slots" id="slots"></div>
+    <p class="muted" style="margin:12px 0 0">사진을 다 올린 뒤, 맨 아래 <b>3. 선거 결과표</b>의 우리 반 줄에 득표수를 적어 주세요.</p>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>반별 결과 사진 (1반 ~ 12반 순서)</h2>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>선거 결과표</h2>
+    <p class="muted" style="margin-top:-4px">우리 반 줄에 사진 속 득표수를 적으세요. 칸을 벗어나거나 Enter를 누르면 저장됩니다 (저장되면 칸이 잠깐 초록색으로 바뀝니다).</p>
+    <div class="tables" id="tables"></div>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>전체 PDF 만들기</h2>
+    <p class="muted" style="margin-top:0">1반부터 12반까지 사진(6학년 회장 → 6학년 부회장 → 5학년 부회장)을 한 쪽에 한 반씩 넣고, 마지막에 선거 결과표를 넣어 PDF 파일 하나로 내려받습니다.</p>
+    <div class="pdfbar"><button class="primary" id="pdfBtn">📄 사진 + 결과표 PDF 내려받기</button></div>
+  </section>
+</main>
+<footer>제작자: 박종우(pjwjjon@hanmail.net)</footer>
+
+<!-- 관리자 창 -->
+<div class="modal" id="adminModal">
+  <div class="box">
+    <div id="loginBox">
+      <h3>관리자 로그인</h3>
+      <div class="field"><label>관리자 비밀번호</label><input type="password" id="pwIn" placeholder="비밀번호"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button id="closeAdmin1">닫기</button><button class="primary" id="loginBtn">로그인</button></div>
+    </div>
+    <div id="adminBox" style="display:none">
+      <h3>관리자 설정</h3>
+      <div class="field"><label>제목</label><input id="cfgTitle"></div>
+      <div class="field">
+        <label>후보 이름 (한 줄에 한 명, 기호 순서대로)</label>
+        <div class="grid3" id="candEdit"></div>
+        <p class="muted" style="margin:4px 0 0">기호 순서대로 적고, 기권은 마지막 줄에 넣으세요. 학급투표 프로그램 결과 화면과 같은 순서로 맞추면 입력하기 편합니다.</p>
+      </div>
+      <div class="field"><label>학급 수</label><input type="number" id="cfgClassCount" min="1" max="20"></div>
+      <div class="field"><label>새 관리자 비밀번호 (바꿀 때만 입력)</label><input type="text" id="cfgNewPw" placeholder="비워 두면 그대로"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:18px"><button class="primary" id="saveCfg">설정 저장</button></div>
+      <hr style="border:none;border-top:1px solid var(--line)">
+      <div class="field" style="margin-top:12px">
+        <label>제출 자료 지우기</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <select id="clearSel" style="font-size:15px"></select>
+          <button class="danger" id="clearOne">이 반 자료 지우기</button>
+          <button class="danger" id="clearAll">전체 자료 지우기</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button id="logoutBtn">로그아웃</button><button id="closeAdmin2">닫기</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="viewer" id="viewer"><img id="viewerImg" alt=""></div>
+<div class="toast" id="toast"></div>
+<div class="busy" id="busy">처리 중...</div>
+
+<script>
+const SLOT_NAMES = ["6학년 회장", "6학년 부회장", "5학년 부회장"];
+const FONT = "'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif";
+let CFG = null, CLASSES = [], ADMIN_PW = null, curCls = 1;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2200); }
+function busy(on, msg) { $("busy").textContent = msg || "처리 중..."; $("busy").classList.toggle("show", !!on); }
+
+async function api(path, body) {
+  const opt = body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" };
+  const r = await fetch("/api/" + path, opt);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "오류가 났습니다 (" + r.status + ")");
+  return d;
+}
+const imgUrl = (cls, slot) => {
+  const c = CLASSES[cls - 1];
+  return `/api/image?cls=${cls}&slot=${slot}&t=${c && c.photos[slot] ? c.photos[slot] : 0}`;
+};
+const positionName = (i) => (CFG.positions[i] && CFG.positions[i].name) || SLOT_NAMES[i];
+
+function classStatus(c) {
+  const photos = c.photos.filter(Boolean).length;
+  const votesDone = CFG.positions.every((p, i) => c.votes[i] && Object.keys(c.votes[i]).length > 0);
+  if (photos === 3 && votesDone) return "done";
+  if (photos > 0 || CFG.positions.some((p, i) => c.votes[i] && Object.keys(c.votes[i]).length)) return "part";
+  return "none";
+}
+
+async function load(keepClass) {
+  const d = await api("state");
+  CFG = d.config; CLASSES = d.classes;
+  if (curCls > CFG.classCount) curCls = 1;
+  $("title").textContent = CFG.title;
+  $("school").textContent = CFG.school;
+  document.title = CFG.title + " 수합";
+  const opts = Array.from({ length: CFG.classCount }, (_, i) => `<option value="${i + 1}">${i + 1}반</option>`).join("");
+  $("classSel").innerHTML = opts; $("clearSel").innerHTML = opts;
+  $("classSel").value = curCls;
+  renderChips();
+  if (!keepClass) renderUpload();
+  else updateSlots();
+  renderGallery();
+  renderTables();
+}
+
+function renderChips() {
+  $("chips").innerHTML = CLASSES.map((c) => {
+    const st = classStatus(c);
+    const n = c.photos.filter(Boolean).length;
+    const label = st === "done" ? "완료" : st === "part" ? (n < 3 ? `사진 ${n}/3` : "표 입력 전") : "미제출";
+    return `<div class="chip ${st === "done" ? "done" : st === "part" ? "part" : ""} ${c.cls === curCls ? "sel" : ""}" data-cls="${c.cls}"><b>${c.cls}반</b><span>${label}</span></div>`;
+  }).join("");
+  document.querySelectorAll(".chip").forEach((el) => el.onclick = () => { selectClass(+el.dataset.cls); $("uploadSec").scrollIntoView({ behavior: "smooth" }); });
+}
+
+function selectClass(n) { curCls = n; $("classSel").value = n; renderChips(); renderUpload(); document.querySelectorAll("table.vt tbody tr").forEach((tr, k) => tr.classList.toggle("me", k + 1 === n)); }
+
+function renderUpload() {
+  const c = CLASSES[curCls - 1];
+  $("slots").innerHTML = [0, 1, 2].map((i) => {
+    return `<div class="slot" id="slot${i}">
+      <h3><span class="o">${i + 1}번째</span>${esc(positionName(i))}</h3>
+      <div class="preview" id="pv${i}"></div>
+      <label class="file" id="fl${i}">사진 올리기<input type="file" accept="image/*" data-slot="${i}"></label>
+    </div>`;
+  }).join("");
+  document.querySelectorAll('.slot input[type="file"]').forEach((inp) => inp.onchange = onFile);
+  updateSlots();
+}
+
+function updateSlots() {
+  const c = CLASSES[curCls - 1];
+  [0, 1, 2].map((i) => {
+    const pv = $("pv" + i), fl = $("fl" + i), inp = fl.querySelector("input");
+    const locked = i > 0 && !c.photos[i - 1];
+    $("slot" + i).classList.toggle("locked", locked);
+    if (c.photos[i]) {
+      pv.className = "preview has";
+      pv.innerHTML = `<img src="${imgUrl(curCls, i)}" alt="${esc(positionName(i))}">`;
+      pv.querySelector("img").onclick = () => openViewer(imgUrl(curCls, i));
+      fl.firstChild.textContent = "사진 바꾸기";
+    } else {
+      pv.className = "preview";
+      pv.textContent = locked ? `앞 순서(${positionName(i - 1)}) 사진을 먼저 올려 주세요` : "캡처한 결과 사진을 올려 주세요";
+      fl.firstChild.textContent = "사진 올리기";
+    }
+    fl.classList.toggle("off", locked);
+    inp.disabled = locked;
+  });
+}
+
+function loadImage(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("사진을 열 수 없습니다.")); im.src = src; });
+}
+async function compress(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await loadImage(url);
+    const max = 1800, r = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(im.naturalWidth * r); cv.height = Math.round(im.naturalHeight * r);
+    const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(im, 0, 0, cv.width, cv.height);
+    let q = 0.88, data = cv.toDataURL("image/jpeg", q);
+    while (data.length > 3.5e6 && q > 0.4) { q -= 0.12; data = cv.toDataURL("image/jpeg", q); }
+    return data;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function onFile(e) {
+  const file = e.target.files[0]; const slot = +e.target.dataset.slot; e.target.value = "";
+  if (!file) return;
+  busy(true, `${curCls}반 ${positionName(slot)} 사진 올리는 중...`);
+  try {
+    const data = await compress(file);
+    const d = await api("upload", { cls: curCls, slot, data });
+    CLASSES[curCls - 1] = d.class;
+    updateSlots(); renderChips(); renderGallery(); renderTables();
+    toast(`${curCls}반 ${positionName(slot)} 사진이 저장되었습니다.`);
+  } catch (err) { alert(err.message); }
+  finally { busy(false); }
+}
+
+// 결과표 칸에 적으면 그 반 득표수를 저장 (반마다 차례로 저장)
+const saveQueue = {};
+function saveCell(inp) {
+  const cls = +inp.dataset.cls, pos = +inp.dataset.pos, name = inp.dataset.name;
+  const val = inp.value.trim();
+  if (val !== "" && (!/^\d+$/.test(val))) { alert("득표수는 0 이상의 정수로 적어 주세요."); inp.value = ""; return; }
+  const c = CLASSES[cls - 1];
+  c.votes[pos] = c.votes[pos] || {};
+  if (val === "") delete c.votes[pos][name]; else c.votes[pos][name] = Number(val);
+  updateTotals(pos); renderChips();
+  inp.classList.add("saving");
+  saveQueue[cls] = (saveQueue[cls] || Promise.resolve()).then(async () => {
+    try {
+      await api("votes", { cls, votes: CLASSES[cls - 1].votes });
+      inp.classList.remove("saving"); inp.classList.add("saved"); setTimeout(() => inp.classList.remove("saved"), 900);
+    } catch (err) { inp.classList.remove("saving"); alert(cls + "반 저장 실패: " + err.message); }
+  });
+}
+
+function renderGallery() {
+  $("gallery").innerHTML = CLASSES.map((c) => `
+    <div class="gclass">
+      <h3><span>${c.cls}반</span><span class="muted">${c.updatedAt ? "최종 " + new Date(c.updatedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "미제출"}</span></h3>
+      <div class="gimgs">${[0, 1, 2].map((i) => `<div class="gimg"><div class="box">${c.photos[i] ? `<img loading="lazy" src="${imgUrl(c.cls, i)}" data-src="${imgUrl(c.cls, i)}" alt="">` : "미제출"}</div>${i + 1}. ${esc(positionName(i))}</div>`).join("")}</div>
+    </div>`).join("");
+  document.querySelectorAll(".gimg img").forEach((im) => im.onclick = () => openViewer(im.dataset.src));
+}
+
+// 결과 계산
+function tally(i) {
+  const p = CFG.positions[i];
+  const rows = CLASSES.map((c) => {
+    const v = c.votes[i] || {};
+    const cells = p.candidates.map((n) => (v[n] !== undefined ? v[n] : null));
+    const any = cells.some((x) => x !== null);
+    return { cls: c.cls, cells, sum: any ? cells.reduce((a, b) => a + (b || 0), 0) : null };
+  });
+  const totals = p.candidates.map((_, k) => rows.reduce((a, r) => a + (r.cells[k] || 0), 0));
+  const grand = totals.reduce((a, b) => a + b, 0);
+  const done = rows.filter((r) => r.sum !== null).length;
+  return { p, rows, totals, grand, done };
+}
+
+function renderTables() {
+  $("tables").innerHTML = [0, 1, 2].map((i) => {
+    const t = tally(i);
+    return `<div>
+      <p class="tbl-title">${i + 1}. ${esc(t.p.name)} <span class="muted" style="font-weight:normal" id="done${i}">(입력 ${t.done} / ${CFG.classCount}반)</span></p>
+      <div class="tbwrap"><table class="vt">
+        <thead><tr><th class="cl">반</th>${t.p.candidates.map((n, k) => `<th>${/^기권/.test(n) ? esc(n) : (k + 1) + ".<br>" + esc(n)}</th>`).join("")}<th>계</th></tr></thead>
+        <tbody>${t.rows.map((r) => `<tr class="${r.cls === curCls ? "me" : ""}"><td class="cl">${r.cls}반</td>${r.cells.map((x, k) => `<td><input type="text" inputmode="numeric" data-cls="${r.cls}" data-pos="${i}" data-name="${esc(t.p.candidates[k])}" value="${x === null ? "" : x}"></td>`).join("")}<td class="sum" id="sum${i}-${r.cls}">${r.sum === null ? "-" : r.sum}</td></tr>`).join("")}</tbody>
+        <tfoot><tr><td class="cl">합계</td>${t.totals.map((x, k) => `<td id="tot${i}-${k}">${x}</td>`).join("")}<td id="grand${i}">${t.grand}</td></tr></tfoot>
+      </table></div>
+    </div>`;
+  }).join("");
+  document.querySelectorAll("table.vt input").forEach((inp) => {
+    inp.onchange = () => saveCell(inp);
+    inp.onkeydown = (e) => {
+      if (e.key !== "Enter" && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const all = [...document.querySelectorAll(`table.vt input[data-pos="${inp.dataset.pos}"][data-name="${CSS.escape(inp.dataset.name)}"]`)];
+      const idx = all.indexOf(inp) + (e.key === "ArrowUp" ? -1 : 1);
+      if (all[idx]) { all[idx].focus(); all[idx].select(); } else inp.blur();
+    };
+  });
+}
+function updateTotals(i) {
+  const t = tally(i);
+  t.rows.forEach((r) => { const el = $(`sum${i}-${r.cls}`); if (el) el.textContent = r.sum === null ? "-" : r.sum; });
+  t.totals.forEach((x, k) => { const el = $(`tot${i}-${k}`); if (el) el.textContent = x; });
+  $("grand" + i).textContent = t.grand;
+  $("done" + i).textContent = `(입력 ${t.done} / ${CFG.classCount}반)`;
+}
+
+function openViewer(src) { $("viewerImg").src = src; $("viewer").classList.add("show"); }
+$("viewer").onclick = () => $("viewer").classList.remove("show");
+
+// ───────── PDF 만들기 ─────────
+const PW = 1240, PH = 1754; // A4, 150dpi
+function newPage() {
+  const cv = document.createElement("canvas"); cv.width = PW; cv.height = PH;
+  const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, PW, PH);
+  ctx.textBaseline = "middle"; return { cv, ctx };
+}
+function fitText(ctx, text, maxW, size, weight) {
+  let s = size;
+  do { ctx.font = `${weight || ""} ${s}px ${FONT}`; s -= 1; } while (ctx.measureText(text).width > maxW && s > 10);
+}
+function pageHeader(ctx, sub, pageNo, total) {
+  ctx.fillStyle = "#1f4fbf"; ctx.fillRect(0, 0, PW, 110);
+  ctx.fillStyle = "#fff"; ctx.textAlign = "left";
+  fitText(ctx, CFG.title, 820, 38, "bold"); ctx.fillText(CFG.title, 60, 45);
+  ctx.font = `24px ${FONT}`; ctx.fillText(CFG.school, 60, 85);
+  ctx.textAlign = "right"; ctx.font = `bold 46px ${FONT}`; ctx.fillText(sub, PW - 60, 56);
+  ctx.fillStyle = "#98a2b3"; ctx.font = `20px ${FONT}`; ctx.textAlign = "center";
+  ctx.fillText(`${pageNo} / ${total}`, PW / 2, PH - 30);
+}
+async function fetchImage(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) throw new Error("사진을 불러오지 못했습니다.");
+  const b = await r.blob(); const u = URL.createObjectURL(b);
+  try { return await loadImage(u); } finally { setTimeout(() => URL.revokeObjectURL(u), 3000); }
+}
+async function classPage(c, pageNo, total) {
+  const { cv, ctx } = newPage();
+  pageHeader(ctx, `${c.cls}반`, pageNo, total);
+  const top = 140, bottom = PH - 70, gap = 20, boxH = (bottom - top - gap * 2) / 3, x = 60, w = PW - 120;
+  for (let i = 0; i < 3; i++) {
+    const y = top + i * (boxH + gap);
+    ctx.fillStyle = "#e8eefc"; ctx.fillRect(x, y, w, 46);
+    ctx.fillStyle = "#1f4fbf"; ctx.textAlign = "left"; ctx.font = `bold 26px ${FONT}`;
+    ctx.fillText(`${i + 1}. ${positionName(i)}`, x + 16, y + 24);
+    const iy = y + 54, ih = boxH - 54;
+    ctx.strokeStyle = "#d0d5dd"; ctx.lineWidth = 2; ctx.strokeRect(x, iy, w, ih);
+    if (c.photos[i]) {
+      try {
+        const im = await fetchImage(imgUrl(c.cls, i));
+        const r = Math.min((w - 12) / im.naturalWidth, (ih - 12) / im.naturalHeight);
+        const dw = im.naturalWidth * r, dh = im.naturalHeight * r;
+        ctx.drawImage(im, x + (w - dw) / 2, iy + (ih - dh) / 2, dw, dh);
+      } catch (e) { ctx.fillStyle = "#c0392b"; ctx.textAlign = "center"; ctx.font = `24px ${FONT}`; ctx.fillText("사진을 불러오지 못했습니다", x + w / 2, iy + ih / 2); }
+    } else {
+      ctx.fillStyle = "#98a2b3"; ctx.textAlign = "center"; ctx.font = `28px ${FONT}`; ctx.fillText("미제출", x + w / 2, iy + ih / 2);
+    }
+  }
+  return cv;
+}
+function resultPages(startNo, total) {
+  const pages = []; let pg = null, y = 0;
+  const x = 60, w = PW - 120, rowH = 34, limit = PH - 80;
+  const start = () => { pg = newPage(); pages.push(pg); pageHeader(pg.ctx, "선거 결과", startNo + pages.length - 1, total); y = 150; };
+  const cell = (ctx, tx, cx, cy, cw, opt = {}) => {
+    if (opt.bg) { ctx.fillStyle = opt.bg; ctx.fillRect(cx, cy, cw, rowH); }
+    ctx.strokeStyle = "#c9ced8"; ctx.lineWidth = 1.5; ctx.strokeRect(cx, cy, cw, rowH);
+    ctx.fillStyle = opt.color || "#1d2330"; ctx.textAlign = "center";
+    fitText(ctx, String(tx), cw - 10, opt.size || 20, opt.bold ? "bold" : "");
+    ctx.fillText(String(tx), cx + cw / 2, cy + rowH / 2 + 1);
+  };
+  start();
+  // 직책별 표
+  [0, 1, 2].map((i) => tally(i)).forEach((t, ti) => {
+    const need = 44 + rowH * (CLASSES.length + 2) + 30;
+    if (y + need > limit) start();
+    const ctx = pg.ctx;
+    ctx.fillStyle = "#1d2330"; ctx.textAlign = "left"; ctx.font = `bold 28px ${FONT}`; ctx.fillText(`${ti + 1}. ${t.p.name}`, x, y + 18); y += 44;
+    const n = t.p.candidates.length, firstW = 120, lastW = 140, cw = (w - firstW - lastW) / n;
+    let cx2 = x;
+    cell(ctx, "반", cx2, y, firstW, { bg: "#e8eefc", bold: true }); cx2 += firstW;
+    t.p.candidates.forEach((nm, k) => { cell(ctx, nm, cx2, y, cw, { bg: "#e8eefc", bold: true }); cx2 += cw; });
+    cell(ctx, "계", cx2, y, lastW, { bg: "#e8eefc", bold: true }); y += rowH;
+    t.rows.forEach((r) => {
+      let c3 = x; cell(ctx, r.cls + "반", c3, y, firstW); c3 += firstW;
+      r.cells.forEach((v) => { cell(ctx, v === null ? "-" : v, c3, y, cw); c3 += cw; });
+      cell(ctx, r.sum === null ? "-" : r.sum, c3, y, lastW); y += rowH;
+    });
+    let c4 = x; cell(ctx, "합계", c4, y, firstW, { bg: "#f3f5f9", bold: true }); c4 += firstW;
+    t.totals.forEach((v) => { cell(ctx, v, c4, y, cw, { bg: "#f3f5f9", bold: true }); c4 += cw; });
+    cell(ctx, t.grand, c4, y, lastW, { bg: "#f3f5f9", bold: true }); y += rowH + 30;
+  });
+  return pages;
+}
+function countResultPages() { return resultPages(1, 1).length; }
+
+async function makePdf() {
+  if (!window.jspdf) return alert("PDF 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.");
+  try {
+    busy(true, "최신 자료를 불러오는 중...");
+    await load(true);
+    const missing = CLASSES.filter((c) => c.photos.filter(Boolean).length < 3).map((c) => c.cls + "반");
+    if (missing.length && !confirm(`사진이 다 올라오지 않은 반이 있습니다: ${missing.join(", ")}\n그래도 PDF를 만들까요? (빈 칸은 "미제출"로 표시됩니다)`)) return;
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+    const total = CLASSES.length + countResultPages();
+    let first = true;
+    const add = (cv) => { if (!first) pdf.addPage(); first = false; pdf.addImage(cv.toDataURL("image/jpeg", 0.9), "JPEG", 0, 0, 210, 297, undefined, "FAST"); };
+    for (let k = 0; k < CLASSES.length; k++) {
+      busy(true, `PDF 만드는 중... (${CLASSES[k].cls}반 / ${CLASSES.length}반)`);
+      add(await classPage(CLASSES[k], k + 1, total));
+    }
+    busy(true, "결과표 넣는 중...");
+    resultPages(CLASSES.length + 1, total).forEach((p) => add(p.cv));
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    pdf.save(`${CFG.title.replace(/[\\/:*?"<>|]/g, "")}_${stamp}.pdf`);
+    toast("PDF를 내려받았습니다.");
+  } catch (err) { alert(err.message); }
+  finally { busy(false); }
+}
+
+// ───────── 관리자 ─────────
+function openAdmin() {
+  $("adminModal").classList.add("show");
+  $("loginBox").style.display = ADMIN_PW ? "none" : "block";
+  $("adminBox").style.display = ADMIN_PW ? "block" : "none";
+  if (ADMIN_PW) fillAdmin(); else setTimeout(() => $("pwIn").focus(), 50);
+}
+function closeAdmin() { $("adminModal").classList.remove("show"); }
+function fillAdmin() {
+  $("cfgTitle").value = CFG.title;
+  $("cfgClassCount").value = CFG.classCount;
+  $("cfgNewPw").value = "";
+  $("candEdit").innerHTML = CFG.positions.map((p, i) => `<div><div class="muted" style="font-weight:bold">${i + 1}. ${esc(p.name)}</div><textarea data-pos="${i}">${esc(p.candidates.join("\n"))}</textarea></div>`).join("");
+}
+async function login() {
+  const pw = $("pwIn").value;
+  try { await api("login", { password: pw }); ADMIN_PW = pw; $("pwIn").value = ""; openAdmin(); toast("관리자로 로그인했습니다."); }
+  catch (err) { alert(err.message); }
+}
+async function saveCfg() {
+  const positions = [...document.querySelectorAll("#candEdit textarea")].map((ta) => ({ candidates: ta.value.split("\n").map((s) => s.trim()).filter(Boolean) }));
+  const body = { password: ADMIN_PW, title: $("cfgTitle").value, positions, classCount: Number($("cfgClassCount").value) };
+  const np = $("cfgNewPw").value.trim(); if (np) body.newPassword = np;
+  busy(true, "설정 저장 중...");
+  try { await api("config", body); if (np) ADMIN_PW = np; await load(); fillAdmin(); toast("설정이 저장되었습니다."); }
+  catch (err) { alert(err.message); }
+  finally { busy(false); }
+}
+async function clearData(all) {
+  const target = all ? "all" : Number($("clearSel").value);
+  if (!confirm(all ? "모든 반의 사진과 득표수를 지울까요? 되돌릴 수 없습니다." : `${target}반의 사진과 득표수를 지울까요? 되돌릴 수 없습니다.`)) return;
+  busy(true, "지우는 중...");
+  try { await api("clear", { password: ADMIN_PW, cls: target }); await load(); toast("지웠습니다."); }
+  catch (err) { alert(err.message); }
+  finally { busy(false); }
+}
+
+$("adminBtn").onclick = openAdmin;
+$("closeAdmin1").onclick = closeAdmin; $("closeAdmin2").onclick = closeAdmin;
+$("loginBtn").onclick = login;
+$("pwIn").onkeydown = (e) => { if (e.key === "Enter") login(); };
+$("logoutBtn").onclick = () => { ADMIN_PW = null; closeAdmin(); toast("로그아웃했습니다."); };
+$("saveCfg").onclick = saveCfg;
+$("clearOne").onclick = () => clearData(false);
+$("clearAll").onclick = () => clearData(true);
+$("classSel").onchange = (e) => selectClass(+e.target.value);
+$("pdfBtn").onclick = makePdf;
+
+load().catch((err) => { document.querySelector("main").insertAdjacentHTML("afterbegin", `<section style="border-color:#f1c4bf;color:#c0392b">자료를 불러오지 못했습니다: ${esc(err.message)}<br><span class="muted">Netlify에 GitHub로 배포했는지 확인해 주세요 (README 참고).</span></section>`); });
+</script>
+</body>
+</html>
